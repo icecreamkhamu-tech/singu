@@ -1,80 +1,198 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sign Up</title>
+<title>Messenger App</title>
 <style>
-body { font-family: Arial; background:#f4f4f4; display:flex; justify-content:center; align-items:center; height:100vh; }
-.container { background:white; padding:20px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.2); width:300px; }
-h2 { text-align:center; }
-input { width:100%; padding:10px; margin:5px 0; border-radius:4px; border:1px solid #ccc; }
-button { width:100%; padding:10px; background:#4CAF50; color:white; border:none; border-radius:4px; cursor:pointer; }
-button:hover { background:#45a049; }
-.link { text-align:center; margin-top:10px; }
-.link a { color:#4CAF50; text-decoration:none; }
+body{font-family:Arial;background:#f0f0f0;margin:0;padding:0;text-align:center}
+.container{background:#fff;margin:30px auto;padding:20px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,0.1);width:90%;max-width:400px}
+input,button{width:90%;padding:10px;margin:8px 0;border-radius:5px;border:1px solid #ccc}
+button{background:#4CAF50;color:#fff;border:none;cursor:pointer}
+.hidden{display:none}
+.user{padding:10px;margin:5px;background:#fff;border-radius:5px;cursor:pointer}
+.user:hover{background:#eee}
+.message{padding:8px;border-radius:5px;margin:5px;width:fit-content;max-width:70%}
+.sent{background:#DCF8C6;margin-left:auto}
+.received{background:#eee;margin-right:auto}
+#chatArea{height:300px;overflow-y:auto;background:#fff;padding:10px;margin-top:10px;border-radius:8px}
 </style>
 </head>
 <body>
-<div class="container">
-<h2>Sign Up</h2>
-<input type="text" id="name" placeholder="Name">
-<input type="text" id="mobile" placeholder="Mobile Number">
-<input type="email" id="email" placeholder="Email">
-<input type="password" id="password" placeholder="Password">
-<input type="date" id="dob" placeholder="Date of Birth">
-<button onclick="signUp()">Sign Up</button>
-<div class="link"><a href="login.html">Already have account? Login</a></div>
+
+<div id="loginPage" class="container">
+  <h2>Login</h2>
+  <input id="loginEmail" type="email" placeholder="Email">
+  <input id="loginPass" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+  <a href="#" onclick="showPage('forgotPage')">Forgot Password?</a>
+  <a href="#" onclick="showPage('signupPage')">Create Account</a>
+</div>
+
+<div id="signupPage" class="container hidden">
+  <h2>Sign Up</h2>
+  <input id="name" placeholder="Full Name">
+  <input id="mobile" placeholder="Mobile Number">
+  <input id="email" type="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <input id="dob" type="date">
+  <button onclick="signup()">Sign Up</button>
+  <a href="#" onclick="showPage('loginPage')">Back to Login</a>
+</div>
+
+<div id="forgotPage" class="container hidden">
+  <h2>Reset Password</h2>
+  <input id="forgotEmail" type="email" placeholder="Enter Email">
+  <button onclick="resetPass()">Send Reset Link</button>
+  <a href="#" onclick="showPage('loginPage')">Back to Login</a>
+</div>
+
+<div id="mainPage" class="hidden">
+  <h2>Messenger</h2>
+  <input type="text" id="searchBox" placeholder="Search user by name or mobile..." oninput="searchUsers()">
+  <div id="userList"></div>
+  <div id="chatArea"></div>
+  <div style="margin-top:10px;">
+    <input id="messageInput" placeholder="Type message...">
+    <button onclick="sendMessage()">Send</button>
+  </div>
+  <button onclick="logout()" style="background:#f44336">Logout</button>
 </div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
-import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+import { getFirestore, setDoc, doc, collection, query, where, getDocs, addDoc, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyDA3y67A-d77q1zwh5_GHtYundQyudvbdc",
-    authDomain: "freefire-7f9b7.firebaseapp.com",
-    projectId: "freefire-7f9b7",
-    storageBucket: "freefire-7f9b7.appspot.com",
-    messagingSenderId: "69091172437",
-    appId: "1:69091172437:web:fd82e4ded5d5252bf4b4dc",
-    measurementId: "G-8T21K8TEN0"
+  apiKey: "AIzaSyDA3y67A-d77q1zwh5_GHtYundQyudvbdc",
+  authDomain: "freefire-7f9b7.firebaseapp.com",
+  projectId: "freefire-7f9b7",
+  storageBucket: "freefire-7f9b7.appspot.com",
+  messagingSenderId: "69091172437",
+  appId: "1:69091172437:web:fd82e4ded5d5252bf4b4dc"
 };
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-async function signUp(){
-    const name = document.getElementById("name").value;
-    const mobile = document.getElementById("mobile").value;
-    const email = document.getElementById("email").value;
-    const password = document.getElementById("password").value;
-    const dob = document.getElementById("dob").value;
+let currentUser = null;
+let selectedUser = null;
 
-    if(!name || !mobile || !email || !password || !dob){
-        alert("All fields are required.");
-        return;
-    }
+window.showPage = (id) => {
+  document.querySelectorAll('.container').forEach(e=>e.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+};
 
-    try{
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        const user = userCredential.user;
-        await setDoc(doc(db, "users", user.uid), {
-            name: name,
-            mobile: mobile,
-            email: email,
-            dob: dob,
-            lastActive: new Date(),
-            isOnline: true
-        });
-        alert("Sign-up successful!");
-        window.location.href = "https://icecreamkhamu-tech.github.io/logi/";
-    } catch(error){
-        alert(error.message);
+onAuthStateChanged(auth, (user)=>{
+  if(user){
+    currentUser = user;
+    showPage('mainPage');
+    loadUsers();
+  }else{
+    showPage('loginPage');
+  }
+});
+
+window.signup = async ()=>{
+  const name = nameEl.value, mobile = mobileEl.value, email = emailEl.value, pass = passwordEl.value, dob = dobEl.value;
+  try{
+    const res = await createUserWithEmailAndPassword(auth,email,pass);
+    await setDoc(doc(db,"users",res.user.uid),{uid:res.user.uid,name,mobile,email,dob});
+    alert("Account created!");
+    showPage('loginPage');
+  }catch(e){alert(e.message);}
+};
+const nameEl=document.getElementById("name"),mobileEl=document.getElementById("mobile"),emailEl=document.getElementById("email"),passwordEl=document.getElementById("password"),dobEl=document.getElementById("dob");
+
+window.login = async ()=>{
+  const email=document.getElementById("loginEmail").value,pass=document.getElementById("loginPass").value;
+  try{
+    await signInWithEmailAndPassword(auth,email,pass);
+    showPage('mainPage');
+    loadUsers();
+  }catch(e){alert(e.message);}
+};
+
+window.resetPass = async ()=>{
+  const email=document.getElementById("forgotEmail").value;
+  try{
+    await sendPasswordResetEmail(auth,email);
+    alert("Reset link sent!");
+  }catch(e){alert(e.message);}
+};
+
+window.logout = ()=> signOut(auth);
+
+async function loadUsers(){
+  const q = query(collection(db,"users"));
+  const snapshot = await getDocs(q);
+  const list = document.getElementById("userList");
+  list.innerHTML="";
+  snapshot.forEach(docSnap=>{
+    const u=docSnap.data();
+    if(u.uid!==currentUser.uid){
+      const div=document.createElement("div");
+      div.className="user";
+      div.textContent=u.name+" ("+u.mobile+")";
+      div.onclick=()=>openChat(u);
+      list.appendChild(div);
     }
+  });
 }
+
+window.searchUsers = async ()=>{
+  const term=document.getElementById("searchBox").value.toLowerCase();
+  const list=document.getElementById("userList");
+  list.innerHTML="";
+  const q=query(collection(db,"users"));
+  const snapshot=await getDocs(q);
+  snapshot.forEach(docSnap=>{
+    const u=docSnap.data();
+    if((u.name&&u.name.toLowerCase().includes(term))||(u.mobile&&u.mobile.includes(term))){
+      if(u.uid!==currentUser.uid){
+        const div=document.createElement("div");
+        div.className="user";
+        div.textContent=u.name+" ("+u.mobile+")";
+        div.onclick=()=>openChat(u);
+        list.appendChild(div);
+      }
+    }
+  });
+};
+
+async function openChat(u){
+  selectedUser=u;
+  document.getElementById("chatArea").innerHTML="<b>Chat with "+u.name+"</b>";
+  const chatId = currentUser.uid < u.uid ? currentUser.uid+"_"+u.uid : u.uid+"_"+currentUser.uid;
+  const msgRef = collection(db,"chats",chatId,"messages");
+  const q = query(msgRef, orderBy("timestamp"));
+  onSnapshot(q,(snap)=>{
+    const area=document.getElementById("chatArea");
+    area.innerHTML="<b>Chat with "+u.name+"</b><br>";
+    snap.forEach(d=>{
+      const m=d.data();
+      const div=document.createElement("div");
+      div.className="message "+(m.senderId===currentUser.uid?"sent":"received");
+      div.textContent=m.message;
+      area.appendChild(div);
+    });
+    area.scrollTop=area.scrollHeight;
+  });
+}
+
+window.sendMessage = async ()=>{
+  const input=document.getElementById("messageInput");
+  if(!selectedUser||!input.value.trim())return;
+  const chatId = currentUser.uid < selectedUser.uid ? currentUser.uid+"_"+selectedUser.uid : selectedUser.uid+"_"+currentUser.uid;
+  await addDoc(collection(db,"chats",chatId,"messages"),{
+    senderId:currentUser.uid,
+    message:input.value,
+    timestamp:serverTimestamp()
+  });
+  input.value="";
+};
 </script>
 </body>
 </html>
